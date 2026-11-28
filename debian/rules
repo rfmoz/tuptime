@@ -7,8 +7,6 @@
 
 override_dh_installinit:
 	dh_installinit --onlyscripts
-	# this is needed until dh compat 14
-	dh_installsysusers
 
 %:
 	dh $@
