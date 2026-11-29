@@ -741,6 +741,15 @@ def format_output(db_rows, arg):
                 else:
                     row[key] = time.strftime(arg.dtm_format, time.localtime(row[key]))
 
+        if 'elapsed' in row:
+            row['elapsed_rate'] = fmt_rate(row['elapsed'] * 100 / (row['elapsed'] + row['left']), arg.dec)
+            row['left_rate'] = fmt_rate(row['left'] * 100 / (row['elapsed'] + row['left']), arg.dec)
+            for key in ('elapsed', 'left'):
+                if arg.seconds:
+                    row[key] = str(row[key])
+                else:
+                    row[key] = time_conv(row[key])
+
     return db_rows
 
 
@@ -771,7 +780,7 @@ def print_list(db_rows, arg):
         if arg.bootid and row['bootid']:
             p('Boot ID', row['bootid'])
 
-        if row['uptime']:
+        if row['uptime'] and not row.get('status'):
             p('Uptime', row['uptime'])
             if arg.power:
                 p('Running', row['rntime'])
@@ -780,13 +789,15 @@ def print_list(db_rows, arg):
         if row['offbtime']:
             p('Shutdown', row['endst'], 'at', row['offbtime'])
 
-        if row['downtime']:
+        if row['downtime'] and not row.get('status'):
             p('Downtime', row['downtime'])
 
         if arg.kernel:
             p('Kernel', row['kernel'])
 
         if row.get('status'):
+            p('Elapsed', row['elapsed_rate'], '=', row['elapsed'])
+            p('Left', row['left_rate'], '=', row['left'])
             p('Status', row['status'], 'at', row['at'])
 
         if not arg.csv: print()
@@ -834,11 +845,15 @@ def state_at(db_rows, sis, last_st, arg):
 
     for row in db_rows:
         if row['btime'] <= arg.tat < row['btime'] + row['uptime']:
-            row.update(uptime=arg.tat - row['btime'], rntime=False, slptime=False,
-                       offbtime=False, endst=False, downtime=False, status='UP')
+            row['elapsed'] = arg.tat - row['btime']
+            row['left'] = row['uptime'] - row['elapsed']
+            row['offbtime'] = row['endst'] = row['downtime'] = False
+            row['status'] = 'UP'
             break
         if row['offbtime'] and row['offbtime'] <= arg.tat < row['offbtime'] + row['downtime']:
-            row.update(downtime=arg.tat - row['offbtime'], status='DOWN')
+            row['elapsed'] = arg.tat - row['offbtime']
+            row['left'] = row['downtime'] - row['elapsed']
+            row['status'] = 'DOWN'
             break
     else:
         return []
