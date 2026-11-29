@@ -1,5 +1,5 @@
 '\" t
-.TH TUPTIME 1 "Apr 2026" "5.2.6"
+.TH TUPTIME 1 "Apr 2026" "5.2.7"
 
 .SH NAME
 tuptime \- Reports historical and statistical system uptime, preserved across reboots. Total uptime.
@@ -66,7 +66,7 @@ T}
 Register a graceful shutdown
 T}
 \-i | \-\-invert@T{
-Invert presentation: reverse startup count in listings and \-\-tat; shortest values on default output
+Reverse startup numbering and show shortest values
 T}
 \-k | \-\-kernel@T{
 Show kernel version
@@ -75,7 +75,7 @@ T}
 Enumerate system life as list. Mutually exclusive with \-t and \-\-tat
 T}
 \-n | \-\-no-update@T{
-Avoid update values into DB
+Avoid updating values into DB
 T}
 \-o | \-\-order TYPE@T{
 Order by [u]ptime, [r]un, [s]leep, [e]ndst, [d]owntime, [k]ernel. Only works with \-t or \-l

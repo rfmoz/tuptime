@@ -1,7 +1,7 @@
                          ----------------------
                             Tuptime    Manual
                          ----------------------
-                              version 5.2.6
+                              version 5.2.7
                                 Ricardo F.
                                01/Apr/2026
 
@@ -193,11 +193,10 @@ These are the command line options, no configuration file is used:
   -f FILE, --file FILE
                         database file (/var/lib/tuptime/tuptime.db)
   -g, --graceful        register a graceful shutdown
-  -i, --invert          invert presentation: reverse startup count in
-                        listings and --tat; shortest values on default output
+  -i, --invert          reverse startup numbering and show shortest values
   -k, --kernel          show kernel version
   -l, --list            enumerate system life as list
-  -n, --no-update       avoid update values into DB
+  -n, --no-update       avoid updating values into DB
   -o TYPE, --order TYPE
                         order by [u]ptime, [r]un, [s]leep, [e]ndst, [d]owntime, [k]ernel
   -p, --power           show power states run + sleep
@@ -216,7 +215,15 @@ These are the command line options, no configuration file is used:
   -V, --version         show version
 
 
--A <STARTUP>, --at <STARTUP>
+-h, --help
+  Print a quick reference of the command line parameters.
+
+  Examples:
+         tuptime -h
+         tuptime --help
+
+
+-A STARTUP, --at STARTUP
   Limit values only to this startup number. Take it from (-t) table or
   (-l) list reports. Negative values are allowed.
 
@@ -234,14 +241,6 @@ These are the command line options, no configuration file is used:
          tuptime -t --bootid
 
 
--h, --help
-  Print a quick reference of the command line parameters.
-
-  Examples:
-         tuptime -h
-         tuptime --help
-
-
 -c, --csv
   Report in csv format.
 
@@ -250,7 +249,7 @@ These are the command line options, no configuration file is used:
          tuptime --csv -t
 
 
--d <DATETIME_FMT>, --date=<DATETIME_FMT>
+-d DATETIME_FMT, --date DATETIME_FMT
   Change the datetime format.
   By default the output use the configured system locales.
   The following is a list of all the format codes that the 1989 C standard
@@ -305,10 +304,10 @@ These are the command line options, no configuration file is used:
          tuptime --power --dec 9
 
 
--E <STARTUP>, --exclude <STARTUP>
-  Avoid take into account the startup numbers defined. Multiple values must be
+-E STARTUP, --exclude STARTUP
+  Avoid taking into account the startup numbers defined. Multiple values must be
   separated by comma ',' and ranges with dash '-'. Default output prints
-  'trimmed' if the excluded numbers are in middle of the range.
+  'trimmed' if the excluded numbers are in the middle of the range.
 
   Examples:
          tuptime -E 9
@@ -316,7 +315,7 @@ These are the command line options, no configuration file is used:
          tuptime --exclude '2,10-20,50'
 
 
--f <FILE>, --file=<FILE>
+-f FILE, --file FILE
   Define an alternative database file. Default is located in
   '/var/lib/tuptime/tuptime.db'. It takes precedence over environmental variable
   'TUPTIME_DBF'.
@@ -370,7 +369,7 @@ These are the command line options, no configuration file is used:
 
 
 -n, --no-update
-  Avoid update values in the DB with the current btime, uptime, etc. Useful
+  Avoid updating values into DB with the current btime, uptime, etc. Useful
   when reporting modified DB files.
 
   Examples:
@@ -378,7 +377,7 @@ These are the command line options, no configuration file is used:
          tuptime --no-update
 
 
--o [u|r|s|e|d|k], --order=[u|r|s|e|d|k]
+-o TYPE, --order TYPE
   Order listings by:
     [u]  uptime
     [r]  runtime
@@ -434,7 +433,7 @@ These are the command line options, no configuration file is used:
          tuptime --seconds
 
 
--S <STARTUP>, --since <STARTUP>
+-S STARTUP, --since STARTUP
   Limit values only from this startup number. Take it from (-t) table or
   (-l) list reports. Negative values are allowed.
 
@@ -452,7 +451,7 @@ These are the command line options, no configuration file is used:
          tuptime --table
 
 
---tat <TIMESTAMP>
+--tat TIMESTAMP
   System state at epoch timestamp, UP or DOWN. Negative values are relative
   to the current time. Mutually exclusive with -l and -t.
 
@@ -463,7 +462,7 @@ These are the command line options, no configuration file is used:
          tuptime -cs --tat 1555281311
 
 
---tsince <TIMESTAMP>
+--tsince TIMESTAMP
   Limit report from the given epoch timestamp. Negative values are allowed.
   Options (-S) and (-U) have precedence over this one.
 
@@ -473,7 +472,7 @@ These are the command line options, no configuration file is used:
          tuptime --tsince -31536000  # Since one year ago
 
 
---tuntil <TIMESTAMP>
+--tuntil TIMESTAMP
   Limit report until the given epoch timestamp. Negative values are allowed.
   Options (-S) and (-U) have precedence over this one.
 
@@ -483,7 +482,7 @@ These are the command line options, no configuration file is used:
          tuptime --tuntil -2592000  # Until one month ago
 
 
--U <STARTUP>, --until <STARTUP>
+-U STARTUP, --until STARTUP
   Limit values only until this startup number. Take it from (-t) table or
   (-l) list reports. Negative values are allowed.
 
@@ -502,7 +501,7 @@ These are the command line options, no configuration file is used:
          tuptime --verbose
 
 
--V, --version:
+-V, --version
   Print version number and exit.
 
   Examples:

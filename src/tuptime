@@ -123,7 +123,7 @@ def get_arguments():
         dest='invert',
         action='store_true',
         default=False,
-        help='invert presentation: reverse startup count in listings and --tat; shortest values on default output'
+        help='reverse startup numbering and show shortest values'
     )
     parser.add_argument(
         '-k', '--kernel',
@@ -144,7 +144,7 @@ def get_arguments():
         dest='update',
         default=True,
         action='store_false',
-        help='avoid update values into DB'
+        help='avoid updating values into DB'
     )
     parser.add_argument(
         '-o', '--order',
