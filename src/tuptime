@@ -837,7 +837,7 @@ def state_at(db_rows, sis, last_st, arg):
             row.update(uptime=arg.tat - row['btime'], rntime=False, slptime=False,
                        offbtime=False, endst=False, downtime=False, status='UP')
             break
-        if row['offbtime'] <= arg.tat < row['offbtime'] + row['downtime']:
+        if row['offbtime'] and row['offbtime'] <= arg.tat < row['offbtime'] + row['downtime']:
             row.update(downtime=arg.tat - row['offbtime'], status='DOWN')
             break
     else:
