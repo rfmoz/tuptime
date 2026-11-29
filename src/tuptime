@@ -787,7 +787,8 @@ def print_list(db_rows, arg):
             p('Kernel', row['kernel'])
 
         if row.get('status'):
-            p('Status', row['status'], 'for', row['elapsed'], 'at', row['at'])
+            p('Datetime', row['at'])
+            p('Status', row['status'], 'for', row['elapsed'])
 
         if not arg.csv: print()
 
