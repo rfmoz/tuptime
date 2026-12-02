@@ -123,7 +123,7 @@ def get_arguments():
         dest='invert',
         action='store_true',
         default=False,
-        help='reverse startup numbering and show shortest values'
+        help='invert startup numbering'
     )
     parser.add_argument(
         '-k', '--kernel',
@@ -175,7 +175,7 @@ def get_arguments():
         dest='reverse',
         default=False,
         action='store_true',
-        help='reverse order in listings'
+        help='reverse order and show shortest values'
     )
     parser.add_argument(
         '-s', '--seconds',
@@ -788,7 +788,10 @@ def print_list(db_rows, arg):
 
         if row.get('status'):
             p('Datetime', row['at'])
-            p('Status', row['status'], 'for', row['elapsed'])
+            if arg.reverse:
+                p('Status', row['status'], 'left', row['left'])
+            else:
+                p('Status', row['status'], 'for', row['elapsed'])
 
         if not arg.csv: print()
 
@@ -836,11 +839,13 @@ def state_at(db_rows, sis, last_st, arg):
     for row in db_rows:
         if row['btime'] <= arg.tat < row['btime'] + row['uptime']:
             row['elapsed'] = arg.tat - row['btime']
+            row['left'] = row['uptime'] - row['elapsed']
             row['offbtime'] = row['endst'] = row['downtime'] = False
             row['status'] = 'UP'
             break
         if row['offbtime'] and row['offbtime'] <= arg.tat < row['offbtime'] + row['downtime']:
             row['elapsed'] = arg.tat - row['offbtime']
+            row['left'] = row['downtime'] - row['elapsed']
             row['status'] = 'DOWN'
             break
     else:
@@ -852,9 +857,11 @@ def state_at(db_rows, sis, last_st, arg):
     if arg.seconds:
         row['at'] = str(arg.tat)
         row['elapsed'] = str(row['elapsed'])
+        row['left'] = str(row['left'])
     else:
         row['at'] = time.strftime(arg.dtm_format, time.localtime(arg.tat))
         row['elapsed'] = time_conv(row['elapsed'])
+        row['left'] = time_conv(row['left'])
     return [row]
 
 
@@ -998,7 +1005,7 @@ def print_default(db_rows, sis, arg):
         uptime['sys_rate'] += f'{sep}(rn: {fmt_rate(rate["rntime"], arg.dec)} + slp: {fmt_rate(rate["slptime"], arg.dec)})'
         uptime['current'] += f'{sep}(rn: {sis["rntime"]} + slp: {sis["slptime"]})'
 
-    if arg.invert:  # Set longest or shortest values for uptime/downtime
+    if arg.invert or arg.reverse:  # Set longest or shortest values for uptime/downtime
         bfp = {'name': 'Shortest', 'key': 'short', 'up': lmt['min-up'], 'down': lmt['min-down']}
     else:
         bfp = {'name': 'Longest', 'key': 'long', 'up': lmt['max-up'], 'down': lmt['max-down']}

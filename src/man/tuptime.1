@@ -66,7 +66,7 @@ T}
 Register a graceful shutdown
 T}
 \-i | \-\-invert@T{
-Reverse startup numbering and show shortest values
+Invert startup numbering
 T}
 \-k | \-\-kernel@T{
 Show kernel version
@@ -87,7 +87,7 @@ T}
 Update values into DB without output
 T}
 \-r | \-\-reverse@T{
-Reverse order in listings. Only works with \-t or \-l
+Reverse order and show shortest values
 T}
 \-s | \-\-seconds@T{
 Output time in seconds and epoch
@@ -99,7 +99,7 @@ T}
 Enumerate system life as table. Mutually exclusive with \-l and \-\-tat
 T}
 \-\-tat TIMESTAMP@T{
-System state at epoch timestamp. Mutually exclusive with \-l and \-t
+System state at epoch timestamp. Mutually exclusive with \-l and \-t. With \-r, show time left instead of elapsed
 T}
 \-\-tsince TIMESTAMP@T{
 Limit from this epoch timestamp

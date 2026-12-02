@@ -193,7 +193,7 @@ These are the command line options, no configuration file is used:
   -f FILE, --file FILE
                         database file (/var/lib/tuptime/tuptime.db)
   -g, --graceful        register a graceful shutdown
-  -i, --invert          reverse startup numbering and show shortest values
+  -i, --invert          invert startup numbering
   -k, --kernel          show kernel version
   -l, --list            enumerate system life as list
   -n, --no-update       avoid updating values into DB
@@ -201,7 +201,7 @@ These are the command line options, no configuration file is used:
                         order by [u]ptime, [r]un, [s]leep, [e]ndst, [d]owntime, [k]ernel
   -p, --power           show power states run + sleep
   -q, --quiet           update values into DB without output
-  -r, --reverse         reverse order in listings
+  -r, --reverse         reverse order and show shortest values
   -s, --seconds         output time in seconds and epoch
   -S STARTUP, --since STARTUP
                         limit from this startup number
@@ -337,17 +337,15 @@ These are the command line options, no configuration file is used:
 
 
 -i, --invert
-  Invert the default presentation. In listings (-t, -l) and in --tat, reverse
-  the startup count: the last startup is 0 and previous ones are negative.
-  Combine with -r to match the 'journalctl --list-boots' order. In default
-  output, show Shortest instead of Longest uptime/downtime.
+  Invert the startup numbering. In listings (-t, -l) and in --tat, the last
+  startup is 0 and previous ones are negative. Combine with -r to match the
+  'journalctl --list-boots' order.
 
   Examples:
          tuptime -t -i
          tuptime -tib
          tuptime -l --invert
          tuptime -l -i -r
-         tuptime -i
 
 
 -k, --kernel
@@ -415,12 +413,15 @@ These are the command line options, no configuration file is used:
 
 
 -r, --reverse
-  Reverse order in listings. Only works with -t or -l.
+  Reverse order in listings. In default output, show Shortest instead of Longest
+  uptime/downtime. In --tat, show the time left instead of the elapsed time.
 
   Examples:
          tuptime -l -r
          tuptime -t -r
          tuptime -l -o u -r
+         tuptime -r
+         tuptime -r --tat 1555281311
          tuptime -t -o e --reverse
 
 
@@ -454,6 +455,9 @@ These are the command line options, no configuration file is used:
 --tat TIMESTAMP
   System state at epoch timestamp, UP or DOWN. Negative values are relative
   to the current time. Mutually exclusive with -l and -t.
+
+  By default it shows the time elapsed in that state. With -r it shows the
+  time left to the end of that state (shutdown when UP, startup when DOWN).
 
   Examples:
          tuptime --tat 1555280149
