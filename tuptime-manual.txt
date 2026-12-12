@@ -1,9 +1,9 @@
                          ----------------------
                             Tuptime    Manual
                          ----------------------
-                              version 5.2.6
+                              version 5.2.7
                                 Ricardo F.
-                               01/Apr/2026
+                               12/Dec/2026
 
 
 
@@ -38,7 +38,7 @@ Operating systems:
 Software:
    - Python 3.x
    - Python modules (most included in python core by default):
-       sys, os, argparse, locale, platform, signal, logging, sqlite3, datetime
+       sys, os, argparse, locale, signal, logging, sqlite3, time
 
 If a distro is used, all is met with:
     - In Linux:  'python' package >= 3.0
@@ -185,53 +185,34 @@ These are the command line options, no configuration file is used:
   -b, --bootid          show boot identifier
   -c, --csv             csv output
   -d DATETIME_FMT, --date DATETIME_FMT
-                        datetime/timestamp format output
+                        datetime format for output
   -e DECIMALS, --dec DECIMALS
-                        number of decimals in percentages
+                        number of decimals in percentages (0 to 9)
   -E, --exclude STARTUP
                         startup numbers to exclude
-  -f FILE, --filedb FILE
+  -f FILE, --file FILE
                         database file (/var/lib/tuptime/tuptime.db)
   -g, --graceful        register a graceful shutdown
-  -i, --invert          startup number in reverse count | switch between
-                        longest/shortest on default output
+  -i, --invert          invert startup numbering
   -k, --kernel          show kernel version
   -l, --list            enumerate system life as list
-  -n, --noup            avoid update values into DB
+  -n, --no-update       avoid updating values into DB
   -o TYPE, --order TYPE
-                        order enumerate by [u|r|s|e|d|k]
+                        order by [u]ptime, [r]un, [s]leep, [e]ndst, [d]owntime, [k]ernel
   -p, --power           show power states run + sleep
   -q, --quiet           update values into DB without output
-  -r, --reverse         reverse order in listings
+  -r, --reverse         reverse order and show shortest values
   -s, --seconds         output time in seconds and epoch
   -S STARTUP, --since STARTUP
                         limit from this startup number
   -t, --table           enumerate system life as table
-  --tat TIMESTAMP       system status at epoch timestamp
+  --tat TIMESTAMP       system state at epoch timestamp
   --tsince TIMESTAMP    limit from this epoch timestamp
   --tuntil TIMESTAMP    limit until this epoch timestamp
   -U STARTUP, --until STARTUP
-                        limit up until this startup number
+                        limit until this startup number
   -v, --verbose         verbose output
   -V, --version         show version
-
-
--A <STARTUP>, --at <STARTUP>
-  Limit values only to this startup number. Take it from (-t) table or
-  (-l) list reports. Negative values are allowed.
-
-  Examples:
-          tuptime -A 34
-          tuptime --at 22
-          tuptime -l -A -1  # List last register
-
-
--b, --bootid
-  Add boot identifier to the output.
-
-  Examples:
-         tuptime -b
-         tuptime -t --bootid
 
 
 -h, --help
@@ -242,6 +223,24 @@ These are the command line options, no configuration file is used:
          tuptime --help
 
 
+-A STARTUP, --at STARTUP
+  Limit values only to this startup number. Take it from (-t) table or
+  (-l) list reports. Negative values are allowed.
+
+  Examples:
+          tuptime -A 34
+          tuptime --at 22
+          tuptime -l -A 0  # List last register
+
+
+-b, --bootid
+  Add boot identifier to the output.
+
+  Examples:
+         tuptime -b
+         tuptime -t --bootid
+
+
 -c, --csv
   Report in csv format.
 
@@ -250,8 +249,8 @@ These are the command line options, no configuration file is used:
          tuptime --csv -t
 
 
--d <DATETIME_FMT>, --date=<DATETIME_FMT>
-  Change the datetime/timestamp format.
+-d DATETIME_FMT, --date DATETIME_FMT
+  Change the datetime format.
   By default the output use the configured system locales.
   The following is a list of all the format codes that the 1989 C standard
   requires, and these work on all platforms with a standard C implementation.
@@ -298,16 +297,17 @@ These are the command line options, no configuration file is used:
 
 -e DECIMALS, --dec DECIMALS
   Change the decimal length in percentages. The number is rounded to this value.
+  The valid range is from 0 to 9.
 
   Examples:
          tuptime --dec 9
          tuptime --power --dec 9
 
 
--E <STARTUP>, --exclude <STARTUP>
-  Avoid take into account the startup numbers defined. Multiple values must be
+-E STARTUP, --exclude STARTUP
+  Avoid taking into account the startup numbers defined. Multiple values must be
   separated by comma ',' and ranges with dash '-'. Default output prints
-  'trimmed' if the excluded numbers are in middle of the range.
+  'trimmed' if the excluded numbers are in the middle of the range.
 
   Examples:
          tuptime -E 9
@@ -315,15 +315,15 @@ These are the command line options, no configuration file is used:
          tuptime --exclude '2,10-20,50'
 
 
--f <FILE>, --filedb=<FILE>
-  Define an alternative database file. Default is located in 
+-f FILE, --file FILE
+  Define an alternative database file. Default is located in
   '/var/lib/tuptime/tuptime.db'. It takes precedence over environmental variable
   'TUPTIME_DBF'.
 
   Examples:
          tuptime -f /var/lib/tuptime/tuptime.db  # (Default)
          tuptime -f /tmp/test1.db
-         tuptime --filedb /tmp/test2.db
+         tuptime --file /tmp/test2.db
 
   
 -g, --graceful
@@ -337,16 +337,15 @@ These are the command line options, no configuration file is used:
 
 
 -i, --invert
-  Print startup number in reverse count starting since last boot when it's
-  used in conjunction with (-t), (-l), or (--tat) options. Equal to the output of
-  'journalctl --list-boots'.
-  Change Longest to Shortest values on default output report.
+  Invert the startup numbering. In listings (-t, -l) and in --tat, the last
+  startup is 0 and previous ones are negative. Combine with -r to match the
+  'journalctl --list-boots' order.
 
   Examples:
          tuptime -t -i
          tuptime -tib
          tuptime -l --invert
-         tuptime -i
+         tuptime -l -i -r
 
 
 -k, --kernel
@@ -367,24 +366,24 @@ These are the command line options, no configuration file is used:
          tuptime --list
 
 
--n, --noup
-  Avoid update values in the DB with the current btime, uptime, etc. Useful 
+-n, --no-update
+  Avoid updating values into DB with the current btime, uptime, etc. Useful
   when reporting modified DB files.
 
   Examples:
          tuptime -n
-         tuptime --noup
+         tuptime --no-update
 
 
--o [u|r|s|e|d|k], --order=[u|r|s|e|d|k]
-  Order enumerate output from table or list by:
-    <u>  uptime
-    <r>  runtime
-    <s>  sleep time
-    <e>  end status
-    <d>  downtime
-    <k>  kernel
-  Therefore, only works in conjunction with (-t) or (-l) options.
+-o TYPE, --order TYPE
+  Order listings by:
+    [u]  uptime
+    [r]  runtime
+    [s]  sleep time
+    [e]  end status
+    [d]  downtime
+    [k]  kernel
+  Only works in conjunction with (-t) or (-l) options.
 
   Examples:
          tuptime -t -o e
@@ -414,17 +413,20 @@ These are the command line options, no configuration file is used:
 
 
 -r, --reverse
-  Reverse order for table or list output.
+  Reverse order in listings. In default output, show Shortest instead of Longest
+  uptime/downtime. In --tat, show the time left instead of the elapsed time.
 
   Examples:
+         tuptime -l -r
+         tuptime -t -r
+         tuptime -l -o u -r
          tuptime -r
-         tuptime -lur
-         tuptime -teo --reverse
-         tuptime -l --reverse
+         tuptime -r --tat 1555281311
+         tuptime -t -o e --reverse
 
 
 -s, --seconds
-  Change default human readable datetime/timestamp style and print times in seconds
+  Change default human readable datetime style and print times in seconds
   and datetimes in epoch.
 
   Examples:
@@ -432,7 +434,7 @@ These are the command line options, no configuration file is used:
          tuptime --seconds
 
 
--S <STARTUP>, --since <STARTUP>
+-S STARTUP, --since STARTUP
   Limit values only from this startup number. Take it from (-t) table or
   (-l) list reports. Negative values are allowed.
 
@@ -450,17 +452,21 @@ These are the command line options, no configuration file is used:
          tuptime --table
 
 
---tat
-  System status at epoch timestamp, register number enclosed and time
-  elapsed and remaining in that matched status. Mutually exclusive with -l and -t.
+--tat TIMESTAMP
+  System state at epoch timestamp, UP or DOWN. Negative values are relative
+  to the current time. Mutually exclusive with -l and -t.
+
+  By default it shows the time elapsed in that state. With -r it shows the
+  time left to the end of that state (shutdown when UP, startup when DOWN).
 
   Examples:
          tuptime --tat 1555280149
          tuptime --tat `date -d "1 day ago" +%s`
+         tuptime --tat -86400
          tuptime -cs --tat 1555281311
 
 
---tsince <TIMESTAMP>
+--tsince TIMESTAMP
   Limit report from the given epoch timestamp. Negative values are allowed.
   Options (-S) and (-U) have precedence over this one.
 
@@ -470,7 +476,7 @@ These are the command line options, no configuration file is used:
          tuptime --tsince -31536000  # Since one year ago
 
 
---tuntil <TIMESTAMP>
+--tuntil TIMESTAMP
   Limit report until the given epoch timestamp. Negative values are allowed.
   Options (-S) and (-U) have precedence over this one.
 
@@ -480,8 +486,8 @@ These are the command line options, no configuration file is used:
          tuptime --tuntil -2592000  # Until one month ago
 
 
--U <STARTUP>, --until <STARTUP>
-  Limit values only up until this startup number. Take it from (-t) table or
+-U STARTUP, --until STARTUP
+  Limit values only until this startup number. Take it from (-t) table or
   (-l) list reports. Negative values are allowed.
 
   Examples:
@@ -499,7 +505,7 @@ These are the command line options, no configuration file is used:
          tuptime --verbose
 
 
--V, --version:
+-V, --version
   Print version number and exit.
 
   Examples:
@@ -515,7 +521,7 @@ These are the command line options, no configuration file is used:
 List of supported environmental variables:
 
 TUPTIME_DBF
-  Set an alternative database file path. The argument -f, --filedb takes
+  Set an alternative database file path. The argument -f, --file takes
   precedence over this.
 
   Example for ksh / sh / bash:
@@ -566,13 +572,13 @@ System uptime:
 System downtime:
   Percentage of time and time counter.
 
+Average uptime:
+Average downtime:
+  Average time counter.
+
 Longest uptime:
 Longest downtime:
-  Time counter and date with the longest/shortest uptime register. 
-
-Average uptime:
-Average downtime: 
-  Average time counter.
+  Time counter and date with the longest/shortest uptime register.
 
 Current uptime:
   Actual time counter and datetime since registered boot timestamp.

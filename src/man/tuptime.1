@@ -1,5 +1,5 @@
 '\" t
-.TH TUPTIME 1 "Apr 2026" "5.2.6"
+.TH TUPTIME 1 "Dec 2026" "5.2.7"
 
 .SH NAME
 tuptime \- Reports historical and statistical system uptime, preserved across reboots. Total uptime.
@@ -51,43 +51,43 @@ T}
 Output in csv format
 T}
 \-d | \-\-date DATETIME_FMT@T{
-Datetime/timestamp format output
+Datetime format for output
 T}
 \-e | \-\-dec DECIMALS@T{
-Number of decimals in percentages
+Number of decimals in percentages (0 to 9)
 T}
 \-E | \-\-exclude STARTUP@T{
 Startup numbers to exclude, comma separated and target ranges with dash (e.g. '2,10\-20,50')
 T}
-\-f | \-\-filedb FILE@T{
+\-f | \-\-file FILE@T{
 Database file (/var/lib/tuptime/tuptime.db)
 T}
 \-g | \-\-graceful@T{
 Register a graceful shutdown
 T}
 \-i | \-\-invert@T{
-Startup number in reverse count (for \-t, \-l, \-\-tat) | switch between longest/shortest on default output
+Invert startup numbering
 T}
 \-k | \-\-kernel@T{
 Show kernel version
 T}
 \-l | \-\-list@T{
-Enumerate system life as list. Mutually exclusive with -t and --tat
+Enumerate system life as list. Mutually exclusive with \-t and \-\-tat
 T}
-\-n | \-\-noup@T{
-Avoid update values into DB
+\-n | \-\-no-update@T{
+Avoid updating values into DB
 T}
 \-o | \-\-order TYPE@T{
-Order enumerate by [u|r|s|e|d|k]. Only works with \-t or \-l. (u = uptime | r = runtime | s = sleep time | e = end status | d = downtime | k = kernel)
+Order by [u]ptime, [r]un, [s]leep, [e]ndst, [d]owntime, [k]ernel. Only works with \-t or \-l
 T}
 \-p | \-\-power@T{
-Show power states run + sleep. Cannot be used in combination with --tsince, --tuntil or --tat
+Show power states run + sleep. Cannot be used in combination with \-\-tsince, \-\-tuntil or \-\-tat
 T}
 \-q | \-\-quiet@T{
 Update values into DB without output
 T}
 \-r | \-\-reverse@T{
-Reverse order in listings. Only works with \-t or \-l
+Reverse order and show shortest values
 T}
 \-s | \-\-seconds@T{
 Output time in seconds and epoch
@@ -99,7 +99,7 @@ T}
 Enumerate system life as table. Mutually exclusive with \-l and \-\-tat
 T}
 \-\-tat TIMESTAMP@T{
-System status at epoch timestamp. Mutually exclusive with \-l and \-t
+System state at epoch timestamp. Mutually exclusive with \-l and \-t. With \-r, show time left instead of elapsed
 T}
 \-\-tsince TIMESTAMP@T{
 Limit from this epoch timestamp
@@ -108,7 +108,7 @@ T}
 Limit until this epoch timestamp
 T}
 \-U | \-\-until STARTUP@T{
-Limit up until this startup number
+Limit until this startup number
 T}
 \-v | \-\-verbose@T{
 Verbose output
@@ -121,7 +121,7 @@ T}
 .SS ENVIRONMENT
 .TP
 .B TUPTIME_DBF
-Set an alternative database file path. The argument \-f, \-\-filedb takes
+Set an alternative database file path. The argument \-f, \-\-file takes
 precedence over this.
 
 .SH DEFAULT OUTPUT
@@ -138,11 +138,11 @@ Time counter since first startup timestamp available.
 .B System uptime / System downtime
 Percentage of time and time counter.
 .TP
-.B Longest uptime / Longest downtime
-Time counter and date with the longest/shortest uptime/downtime register.
-.TP
 .B Average uptime / Average downtime
 Average time counter.
+.TP
+.B Longest uptime / Longest downtime
+Time counter and date with the longest/shortest uptime/downtime register.
 .TP
 .B Current uptime
 Actual time counter and datetime since registered boot timestamp.
@@ -156,7 +156,7 @@ Default output.
 Enumerate system life as table. Mutually exclusive with \-l and \-\-tat.
 .TP
 .B tuptime \-l
-Enumerate system life as list. Mutually exclusive with -t and --tat.
+Enumerate system life as list. Mutually exclusive with \-t and \-\-tat.
 .TP
 .B tuptime \-k
 Add kernel information to the output.
@@ -165,11 +165,11 @@ Add kernel information to the output.
 Report in csv format.
 .TP
 .B tuptime \-s
-Change default human readable datetime/timestamp style and print times in
+Change default human readable datetime style and print times in
 seconds and datetimes in epoch.
 .TP
 .B tuptime \-d '%H:%M:%S %m\-%d\-%Y'
-Change the datetime/timestamp format. By default the output use the
+Change the datetime format. By default the output use the
 configured system locales.
 .TP
 .B tuptime \-\-tsince \-31557600

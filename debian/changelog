@@ -1,3 +1,15 @@
+tuptime (5.2.7) unstable; urgency=low
+
+  * Improve output formatting and percentages
+  * Improve --tat output with elapsed and left time
+  * Clean up command line options
+  * Update database initialization and integrity checks
+  * Add NetBSD rc.d script and macOS Launchd wrapper
+  * Update init scripts, install script and documentation
+  * Code refactoring
+
+ -- Ricardo Fraile <r@rfmoz.eu>  Sat, 12 Dec 2026 18:04:27 +0100
+
 tuptime (5.2.6) unstable; urgency=low
 
   * Add time-sync check on init scripts

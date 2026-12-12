@@ -20,7 +20,7 @@ Join registers of two db files into other:
     tuptime_join.py /backup/old/tuptime.db /var/lib/tuptime/tuptime.db -d /tmp/tt.db
 
 Check if all is ok:
-    tuptime --noup -t -f /tmp/tt.db
+    tuptime --no-update -t -f /tmp/tt.db
 
 Check owner (usually tuptime:tuptime) and copy modified file to right location. Re-check owner:
     ls -al /var/lib/tuptime/tuptime.db
@@ -35,10 +35,16 @@ from shutil import copyfile
 __version__ = '1.2.1'
 
 # Terminate when SIGPIPE signal is received
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+try:
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+except Exception:
+    pass
 
 # Set locale to the users default settings (LANG env. var)
-locale.setlocale(locale.LC_ALL, '')
+try:
+    locale.setlocale(locale.LC_ALL, '')
+except locale.Error:
+    locale.setlocale(locale.LC_ALL, 'C')
 
 
 def get_arguments():

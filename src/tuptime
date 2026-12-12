@@ -17,14 +17,13 @@ preserving it between restarts"""
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import sys, os, argparse, locale, platform, signal, logging, sqlite3, time
-from datetime import datetime
+import sys, os, argparse, locale, signal, logging, sqlite3, time
 # On os_bsd(): import subprocess
 
 
 DB_FILE = '/var/lib/tuptime/tuptime.db'
 DATETIME_FMT = '%x %X'
-__version__ = '5.2.6'
+__version__ = '5.2.7'
 
 # Terminate gracefully when SIGPIPE signal is received.
 try:
@@ -74,7 +73,7 @@ def get_arguments():
         metavar='DATETIME_FMT',
         default=DATETIME_FMT,
         action='store',
-        help='datetime/timestamp format output'
+        help='datetime format for output'
     )
     parser.add_argument(
         '-e', '--dec',
@@ -83,7 +82,8 @@ def get_arguments():
         metavar='DECIMALS',
         action='store',
         type=int,
-        help='number of decimals in percentages'
+        choices=range(0, 10),
+        help='number of decimals in percentages (0 to 9)'
     )
     parser.add_argument(
         '-E', '--exclude',
@@ -99,10 +99,11 @@ def get_arguments():
         default=None,
         action='store',
         type=int,
+        choices=range(0, 10),
         help=argparse.SUPPRESS
     )
     parser.add_argument(
-        '-f', '--filedb',
+        '-f', '--file',
         dest='db_file',
         default=DB_FILE,
         action='store',
@@ -122,7 +123,7 @@ def get_arguments():
         dest='invert',
         action='store_true',
         default=False,
-        help='startup number in reverse count | switch between longest/shortest on default output'
+        help='invert startup numbering'
     )
     parser.add_argument(
         '-k', '--kernel',
@@ -139,11 +140,11 @@ def get_arguments():
         help='enumerate system life as list'
     )
     parser.add_argument(
-        '-n', '--noup',
+        '-n', '--no-update',
         dest='update',
         default=True,
         action='store_false',
-        help='avoid update values into DB'
+        help='avoid updating values into DB'
     )
     parser.add_argument(
         '-o', '--order',
@@ -153,7 +154,7 @@ def get_arguments():
         action='store',
         type=str,
         choices=['u', 'r', 's', 'e', 'd', 'k'],
-        help='order enumerate by [u|r|s|e|d|k]'
+        help='order by [u]ptime, [r]un, [s]leep, [e]ndst, [d]owntime, [k]ernel'
     )
     parser.add_argument(
         '-p', '--power',
@@ -161,14 +162,6 @@ def get_arguments():
         default=False,
         action='store_true',
         help='show power states run + sleep'
-    )
-    parser.add_argument(
-        '--pctl',
-        dest='percentile',
-        default=None,
-        action='store',
-        type=int,
-        help=argparse.SUPPRESS
     )
     parser.add_argument(
         '-q', '--quiet',
@@ -182,7 +175,7 @@ def get_arguments():
         dest='reverse',
         default=False,
         action='store_true',
-        help='reverse order in listings'
+        help='reverse order and show shortest values'
     )
     parser.add_argument(
         '-s', '--seconds',
@@ -214,7 +207,7 @@ def get_arguments():
         default=None,
         action='store',
         type=int,
-        help='system status at epoch timestamp'
+        help='system state at epoch timestamp'
     )
     parser.add_argument(
         '--tsince',
@@ -241,7 +234,7 @@ def get_arguments():
         action='store',
         metavar='STARTUP',
         type=int,
-        help='limit up until this startup number'
+        help='limit until this startup number'
     )
     parser.add_argument(
         '-v', '--verbose',
@@ -266,10 +259,11 @@ def get_arguments():
     )
     arg = parser.parse_args()
 
-    # Check enable verbose
+    # Enable debug logging
     if arg.verbose:
         logging.basicConfig(format='%(levelname)s:%(message)s', level=logging.DEBUG)
         logging.info('Version = %s', (__version__))
+        logging.info('Current time = %s', time.strftime(arg.dtm_format, time.localtime(time.time())))
 
     if (arg.power and (arg.ts or arg.tu or arg.tat)) or (arg.tat and (arg.ts or arg.tu)):
         # - power states report accumulated time across an uptime range, it isn't possible to
@@ -285,7 +279,7 @@ def get_arguments():
     if arg.exclude is not None:
         try:
             ex_extend = [range(int(i[0]), int(i[1]) + 1) if len(i) == 2 else [int(i[0])]
-                         for i in (ss.split('-') for ss in arg.exclude.split(','))]
+                         for i in (ss.split('-', 1) for ss in arg.exclude.split(','))]
             arg.exclude = sorted({item for sublist in ex_extend for item in sublist})
         except Exception:
             logging.warning('Invalid exclude argument value. Not applied')
@@ -294,8 +288,6 @@ def get_arguments():
     if arg.decp:
         arg.dec = arg.decp
         logging.warning('Argument \'--decp\' is deprecated in favour of \'--dec\'')
-    if arg.percentile:
-        logging.warning('Argument \'--pctl\' deprecated without functionality')
     if arg.silent:
         arg.quiet = arg.silent
         logging.warning('Argument \'-x\' is deprecated in favour of \'-q\'')
@@ -365,7 +357,7 @@ def get_os_values():
             logging.info('Old btime assignment. %s', exp)
             with open('/proc/stat', encoding='utf-8') as fl2:
                 for line in fl2:
-                    if line.startswith('btime'): sis['btime'] = line.split()[1]
+                    if line.startswith('btime'): sis['btime'] = line.split()[1]; break
 
         try:  # uptime and rntime must be together to avoid time mismatch between them
             # Time since some unspecified starting point. Contains sleep time on linux
@@ -385,15 +377,16 @@ def get_os_values():
         except Exception:
             logging.info('Linux boot_id not assigned')
 
-        try:
-            # Way to indicate a synchronized clock by SystemD, see filename notes on systemd/src/time-wait-sync/time-wait-sync.c
-            # Check if SystemD is used, but file not exists. Could be mandatory, outstripping control_drift()
-            if not os.path.exists('/run/systemd/timesync/synchronized') and os.path.exists('/run/systemd'):
-                logging.info('Timesync state file not found = /run/systemd/timesync/synchronized')
-                #logging.error('Clock no synchronized')
-                #sys.exit(1)
-        except Exception as exp:
-            logging.info('Timesync check fails. %s', exp)
+        if logging.getLogger().isEnabledFor(logging.INFO):
+            try:
+                # Way to indicate a synchronized clock by SystemD, see filename notes on systemd/src/time-wait-sync/time-wait-sync.c
+                # Check if SystemD is used, but file not exists. Could be mandatory, outstripping control_drift()
+                if not os.path.exists('/run/systemd/timesync/synchronized') and os.path.exists('/run/systemd'):
+                    logging.info('Timesync state file not found = /run/systemd/timesync/synchronized')
+                    #logging.error('Clock no synchronized')
+                    #sys.exit(1)
+            except Exception as exp:
+                logging.info('Timesync check fails. %s', exp)
 
         return sis
 
@@ -432,12 +425,13 @@ def get_os_values():
 
     # Set text OS values
     sis['bootid'] = str(sis['bootid'])
-    sis['kernel'] = platform.platform()
+    sis['kernel'] = f'{os.uname().sysname}-{os.uname().release}'
 
-    logging.info('Python = %s', platform.python_version())
-    logging.info('Locale = %s', locale.getlocale())
-    logging.info('Sys values = %s', sis)
-    logging.info('Execution uid,gid = %s,%s', os.getuid(), os.getgid())
+    if logging.getLogger().isEnabledFor(logging.INFO):
+        logging.info('Python = %s', sys.version.split()[0])
+        logging.info('Locale = %s', locale.getlocale())
+        logging.info('Sys values = %s', sis)
+        logging.info('Execution uid,gid = %s,%s', os.getuid(), os.getgid())
 
     # Avoid executing when OS clock is too out of phase
     if sis['btime'] < 946684800:   # 01/01/2000 00:00
@@ -466,30 +460,20 @@ def gain_db(sis, arg):
         logging.error('Check DB path "%s": %s', dir_path, exp_path)
         sys.exit(1)
 
-    # Test and create DB with the initial values
+    # Test DB file with magic header
     try:
         if os.path.isfile(arg.db_file):
-            logging.info('DB file exists = %s (uid=%s,gid=%s)', arg.db_file, os.stat(arg.db_file).st_uid, os.stat(arg.db_file).st_gid)
-
-        else:
-            logging.info('Create DB file = %s', arg.db_file)
-            with sqlite3.connect(arg.db_file) as conn:
-                conn.set_trace_callback(logging.debug)
-                cur = conn.cursor()
-                cur.execute('BEGIN deferred')
-                cur.execute('create table tuptime'
-                             ' (bootid text, btime integer, uptime integer, rntime integer, slptime integer,'
-                             ' offbtime integer, endst integer, downtime integer, kernel text)')
-                cur.execute('insert into tuptime values (?,?,?,?,?,?,?,?,?) ',
-                             (sis['bootid'], sis['btime'], sis['uptime'], sis['rntime'],
-                             sis['slptime'], None, arg.endst, None, sis['kernel']))
-                cur.execute(f'PRAGMA user_version = {__version__.partition(".")[0]}')
-                conn.commit()
+            with open(arg.db_file, 'rb') as f:
+                if f.read(15) != b'SQLite format 3':
+                    logging.error('DB file "%s" is not a valid database', arg.db_file)
+                    sys.exit(1)
+            if logging.getLogger().isEnabledFor(logging.INFO):
+                logging.info('DB file exists = %s (uid=%s,gid=%s)', arg.db_file, os.stat(arg.db_file).st_uid, os.stat(arg.db_file).st_gid)
     except Exception as exp_file:
         logging.error('Check DB file "%s": %s', arg.db_file, exp_file)
         sys.exit(1)
 
-    # Get DB connection and begin transaction
+    # Get DB connection
     try:
         logging.info('Getting DB connection')
         conn = sqlite3.connect(arg.db_file)
@@ -500,6 +484,19 @@ def gain_db(sis, arg):
     except Exception as exp_conn:
         logging.error('DB connection failed: %s', exp_conn)
         sys.exit(1)
+
+    # Initialize DB if table not exist
+    if not cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='tuptime'").fetchone():
+        logging.info('Initializing DB file = %s', arg.db_file)
+        cur.execute('create table tuptime'
+                     ' (bootid text, btime integer, uptime integer, rntime integer, slptime integer,'
+                     ' offbtime integer, endst integer, downtime integer, kernel text)')
+        cur.execute('insert into tuptime values (?,?,?,?,?,?,?,?,?) ',
+                     (sis['bootid'], sis['btime'], sis['uptime'], sis['rntime'],
+                     sis['slptime'], None, arg.endst, None, sis['kernel']))
+        cur.execute(f'PRAGMA user_version = {__version__.partition(".")[0]}')
+        conn.commit()
+        cur.execute('BEGIN deferred')
 
     # Check if DB has the old format
     user_version = cur.execute('PRAGMA user_version').fetchone()[0]
@@ -535,8 +532,6 @@ def upgrade_db(conn, cur, arg):
             cur.execute('update tuptimeNew set kernel = "None" where kernel = ""')
             cur.execute('drop table tuptime')
             cur.execute('alter table tuptimeNew RENAME TO tuptime')
-            cur.execute('PRAGMA user_version = 5')
-            conn.commit()
 
         logging.warning('Set DB user_version')
         cur.execute('PRAGMA user_version = 5')
@@ -598,6 +593,19 @@ def time_conv(secs):
             line += str(dtm[key]).zfill(fill) + key + ' '
 
     return line[:-1]
+
+
+def fmt_rate(value, dec):
+    """Format percentage; use < or > prefix when rounding would hide a non-zero/non-100 value."""
+
+    rounded = round(value, dec)
+    step = 10 ** -dec
+
+    if value > 0.0 and rounded == 0.0:
+        return f'<{step:.{dec}f}%'
+    if value < 100.0 and rounded == 100.0:
+        return f'>{100.0 - step:.{dec}f}%'
+    return f'{rounded:.{dec}f}%'
 
 
 def trim_rows(db_rows, sis, last_st, arg):
@@ -684,8 +692,8 @@ def reorder(db_rows, arg, last_st):
 
         if arg.order:
             match_value = {'u': 'uptime', 'r': 'rntime', 's': 'slptime', 'e': 'endst', 'd': 'downtime', 'k': 'kernel'}[arg.order]
-            # Sort rows by the selected field, False values under 0
-            db_rows.sort(key=lambda x: (-float('inf') if x[match_value] is False else x[match_value]))
+            # Sort rows by the selected field, placing False values at the end
+            db_rows.sort(key=lambda x: (float('inf') if x[match_value] is False else x[match_value]))
 
         if arg.reverse:
             db_rows.reverse()
@@ -709,30 +717,29 @@ def format_output(db_rows, arg):
         if row['uptime'] is False:
             row['uptime'] = row['rntime'] = row['slptime'] = ''
         else:
-            if not arg.seconds:
-                for key in ('uptime', 'rntime', 'slptime'):
+            for key in ('uptime', 'rntime', 'slptime'):
+                if arg.seconds:
+                    row[key] = str(row[key])
+                else:
                     row[key] = time_conv(row[key])
 
-        if row['endst'] is False:
+        if row['endst'] is False or row['offbtime'] is False or row['downtime'] is False:
             row['endst'] = ''
-        else:
-            if row['offbtime'] is False or row['downtime'] is False:
-                row['endst'] = ''
-            else:
-                if row['endst'] == 1:
-                    row['endst'] = 'OK'
-                elif row['endst'] == 0:
-                    row['endst'] = 'BAD'
+        elif row['endst'] == 1:
+            row['endst'] = 'OK'
+        elif row['endst'] == 0:
+            row['endst'] = 'BAD'
 
         for key in ('btime', 'offbtime', 'downtime'):
             if row[key] is False:
                 row[key] = ''
+            elif arg.seconds:
+                row[key] = str(row[key])
             else:
-                if not arg.seconds:
-                    if key == 'downtime':
-                        row[key] = time_conv(row[key])
-                    else:
-                        row[key] = datetime.fromtimestamp(row[key]).strftime(arg.dtm_format)
+                if key == 'downtime':
+                    row[key] = time_conv(row[key])
+                else:
+                    row[key] = time.strftime(arg.dtm_format, time.localtime(row[key]))
 
     return db_rows
 
@@ -764,7 +771,7 @@ def print_list(db_rows, arg):
         if arg.bootid and row['bootid']:
             p('Boot ID', row['bootid'])
 
-        if row['uptime']:
+        if row['uptime'] and not row.get('status'):
             p('Uptime', row['uptime'])
             if arg.power:
                 p('Running', row['rntime'])
@@ -773,11 +780,18 @@ def print_list(db_rows, arg):
         if row['offbtime']:
             p('Shutdown', row['endst'], 'at', row['offbtime'])
 
-        if row['downtime']:
+        if row['downtime'] and not row.get('status'):
             p('Downtime', row['downtime'])
 
         if arg.kernel:
             p('Kernel', row['kernel'])
+
+        if row.get('status'):
+            p('Datetime', row['at'])
+            if arg.reverse:
+                p('Status', row['status'], 'left', row['left'])
+            else:
+                p('Status', row['status'], 'for', row['elapsed'])
 
         if not arg.csv: print()
 
@@ -815,63 +829,40 @@ def print_table(db_rows, arg):
                         else str(row[i]).rjust(widths[i]) for i in range(len(row))))
 
 
-def print_tat(db_rows, sis, last_st, arg):
-    """Report system status at specific timestamp"""
+def state_at(db_rows, sis, last_st, arg):
+    """Return the system state at a specific timestamp"""
 
     # Negative value decreases actual timestamp
     if arg.tat < 0:
         arg.tat = sis['btime'] + sis['uptime'] + arg.tat
 
-    report = {'at': arg.tat, 'status': None, 'startup': 0, 'time': 0, 'time_fwd': 0, 'time_total': 0, 'bootid': None, 'kernel': None}
-
     for row in db_rows:
-
-        # Report UP if tat falls into btime + uptime range
         if row['btime'] <= arg.tat < row['btime'] + row['uptime']:
-            report.update(
-                status='UP',
-                time=arg.tat - row['btime'],
-                time_fwd=row['uptime'] - (arg.tat - row['btime']),
-                time_total=row['uptime'],
-                startup=row['startup'],
-                bootid=row['bootid'],
-                kernel=row['kernel']
-            )
+            row['elapsed'] = arg.tat - row['btime']
+            row['left'] = row['uptime'] - row['elapsed']
+            row['offbtime'] = row['endst'] = row['downtime'] = False
+            row['status'] = 'UP'
             break
-
-        # Report DOWN if tat falls into offbtime + downtime range
-        elif row['offbtime'] <= arg.tat < row['offbtime'] + row['downtime']:
-            report.update(
-                status='DOWN-OK' if row['endst'] == 1 else 'DOWN-BAD',
-                time=arg.tat - row['offbtime'],
-                time_fwd=row['downtime'] - (arg.tat - row['offbtime']),
-                time_total=row['downtime'],
-                startup=row['startup'],
-                bootid=row['bootid'],
-                kernel=row['kernel']
-            )
+        if row['offbtime'] and row['offbtime'] <= arg.tat < row['offbtime'] + row['downtime']:
+            row['elapsed'] = arg.tat - row['offbtime']
+            row['left'] = row['downtime'] - row['elapsed']
+            row['status'] = 'DOWN'
             break
+    else:
+        return []
 
-    pct1 = round(report['time'] * 100 / report['time_total'], arg.dec) if report['time_total'] else 0.0
-    pct2 = round(report['time_fwd'] * 100 / report['time_total'], arg.dec) if report['time_total'] else 0.0
+    if arg.invert:
+        row['startup'] -= last_st
 
-    if arg.invert and report['status']:
-        report['startup'] -= last_st
-
-    if not arg.seconds:
-        report['at'] = datetime.fromtimestamp(report['at']).strftime(arg.dtm_format)
-        report['time'] = time_conv(report['time'])
-        report['time_fwd'] = time_conv(report['time_fwd'])
-
-    p = get_printer(arg)
-
-    p('System status', report['status'], 'at', report['at'], 'on', report['startup'])
-    if arg.bootid:
-        p('   ...boot ID', report['bootid'])
-    if arg.kernel:
-        p('    ...kernel', report['kernel'])
-    p('   elapsed in', f'{pct1}%', '=', report['time'])
-    p(' remaining in', f'{pct2}%', '=', report['time_fwd'])
+    if arg.seconds:
+        row['at'] = str(arg.tat)
+        row['elapsed'] = str(row['elapsed'])
+        row['left'] = str(row['left'])
+    else:
+        row['at'] = time.strftime(arg.dtm_format, time.localtime(arg.tat))
+        row['elapsed'] = time_conv(row['elapsed'])
+        row['left'] = time_conv(row['left'])
+    return [row]
 
 
 def print_default(db_rows, sis, arg):
@@ -898,12 +889,12 @@ def print_default(db_rows, sis, arg):
                     cnt[key].append(row[key])
 
             # Get limits for uptime and downtime values
-            if row['uptime']:
+            if row['uptime'] is not False:
                 if lmt['max-up']['bootid'] is None or lmt['max-up']['uptime'] <= row['uptime']:
                     lmt['max-up'] = row.copy()
                 if lmt['min-up']['bootid'] is None or lmt['min-up']['uptime'] >= row['uptime']:
                     lmt['min-up'] = row.copy()
-            if row['downtime']:
+            if row['downtime'] is not False:
                 if lmt['max-down']['bootid'] is None or lmt['max-down']['downtime'] <= row['downtime']:
                     lmt['max-down'] = row.copy()
                 if lmt['min-down']['bootid'] is None or lmt['min-down']['downtime'] >= row['downtime']:
@@ -935,7 +926,7 @@ def print_default(db_rows, sis, arg):
 
         return tstamp, range_trim
 
-    def eval_stats(arg, cal, cnt, rate):
+    def eval_stats(cal, cnt, rate):
         """Get totals, averages, and rates"""
 
         # Get totals and system life
@@ -946,7 +937,7 @@ def print_default(db_rows, sis, arg):
         # Get rates and average uptime / downtime
         if sys_life > 0:
             for key in rate:
-                rate[key] = round((cal['tot'][key] * 100) / sys_life, arg.dec)
+                rate[key] = (cal['tot'][key] * 100) / sys_life
 
             if cnt['uptime']:
                 for key in ('uptime', 'rntime', 'slptime'):
@@ -973,7 +964,7 @@ def print_default(db_rows, sis, arg):
     if db_rows:
         updown, cnt, lmt = parse_rows(db_rows, updown, cnt, lmt)
         tstamp, range_trim = eval_range(db_rows, arg, tstamp, range_trim)
-    cal, rate, sys_life = eval_stats(arg, cal, cnt, rate)
+    cal, rate, sys_life = eval_stats(cal, cnt, rate)
 
     # Output style: Apply human printable values or keep seconds
     if not arg.seconds:
@@ -981,7 +972,7 @@ def print_default(db_rows, sis, arg):
 
         for key, val in tstamp.items():
             if val is not None:
-                tstamp[key] = datetime.fromtimestamp(val).strftime(arg.dtm_format)
+                tstamp[key] = time.strftime(arg.dtm_format, time.localtime(val))
 
         # Convert sis values
         for key in ('uptime', 'rntime', 'slptime', 'downtime'):
@@ -994,16 +985,16 @@ def print_default(db_rows, sis, arg):
 
         for key in ('btime', 'offbtime'):
             if sis.get(key) is not None:
-                sis[key] = datetime.fromtimestamp(sis[key]).strftime(arg.dtm_format)
+                sis[key] = time.strftime(arg.dtm_format, time.localtime(sis[key]))
             for val in lmt.values():
                 if val[key] is not False:
-                    val[key] = datetime.fromtimestamp(val[key]).strftime(arg.dtm_format)
+                    val[key] = time.strftime(arg.dtm_format, time.localtime(val[key]))
 
     uptime = {'average': str(cal['ave']['uptime']), 'long': str(lmt['max-up']['uptime']), 'short': str(lmt['min-up']['uptime']),
-              'sys_time': str(cal['tot']['uptime']), 'sys_rate': f'{rate["uptime"]}%', 'current': str(sis['uptime'])}
+              'sys_time': str(cal['tot']['uptime']), 'sys_rate': fmt_rate(rate["uptime"], arg.dec), 'current': str(sis['uptime'])}
 
     downtime = {'average': str(cal['ave']['downtime']), 'long': str(lmt['max-down']['downtime']), 'short': str(lmt['min-down']['downtime']),
-                'sys_time': str(cal['tot']['downtime']), 'sys_rate': f'{rate["downtime"]}%'}
+                'sys_time': str(cal['tot']['downtime']), 'sys_rate': fmt_rate(rate["downtime"], arg.dec)}
 
     if arg.power:
         sep = '","' if arg.csv else ' '
@@ -1011,10 +1002,10 @@ def print_default(db_rows, sis, arg):
         uptime['long'] += f'{sep}(rn: {lmt["max-up"]["rntime"]} + slp: {lmt["max-up"]["slptime"]})'
         uptime['short'] += f'{sep}(rn: {lmt["min-up"]["rntime"]} + slp: {lmt["min-up"]["slptime"]})'
         uptime['sys_time'] += f'{sep}(rn: {cal["tot"]["rntime"]} + slp: {cal["tot"]["slptime"]})'
-        uptime['sys_rate'] += f'{sep}(rn: {rate["rntime"]}% + slp: {rate["slptime"]}%)'
+        uptime['sys_rate'] += f'{sep}(rn: {fmt_rate(rate["rntime"], arg.dec)} + slp: {fmt_rate(rate["slptime"], arg.dec)})'
         uptime['current'] += f'{sep}(rn: {sis["rntime"]} + slp: {sis["slptime"]})'
 
-    if arg.invert:  # Set longest or shortest values for uptime/downtime
+    if arg.invert or arg.reverse:  # Set longest or shortest values for uptime/downtime
         bfp = {'name': 'Shortest', 'key': 'short', 'up': lmt['min-up'], 'down': lmt['min-down']}
     else:
         bfp = {'name': 'Longest', 'key': 'long', 'up': lmt['max-up'], 'down': lmt['max-down']}
@@ -1031,41 +1022,41 @@ def print_default(db_rows, sis, arg):
         p('System boot IDs', len(set(cnt['bootid'])))
     if arg.kernel:
         p('System kernels', len(set(cnt['kernel'])))
-    if not arg.csv: print('')
+    if not arg.csv: print()
 
     # Uptime block
+    p('System uptime', uptime['sys_rate'], '=', uptime['sys_time'])
+    p('Average uptime', uptime['average'])
     if bfp['up']['btime'] is not False:
         p(f'{bfp["name"]} uptime', uptime[bfp['key']], 'from', bfp['up']['btime'])
     else:
         p(f'{bfp["name"]} uptime', uptime[bfp['key']])
     if arg.bootid:
-        p('    ...boot ID', bfp['up']['bootid'])
+        p(f'{bfp["name"]} uptime boot ID' if arg.csv else '    ...boot ID', bfp['up']['bootid'])
     if arg.kernel:
-        p('     ...kernel', bfp['up']['kernel'])
-    p('Average uptime', uptime['average'])
-    p('System uptime', uptime['sys_rate'], '=', uptime['sys_time'])
-    if not arg.csv: print('')
+        p(f'{bfp["name"]} uptime kernel' if arg.csv else '     ...kernel', bfp['up']['kernel'])
+    if not arg.csv: print()
 
     # Downtime block
+    p('System downtime', downtime['sys_rate'], '=', downtime['sys_time'])
+    p('Average downtime', downtime['average'])
     if bfp['down']['offbtime'] is not False:
         p(f'{bfp["name"]} downtime', downtime[bfp['key']], 'from', bfp['down']['offbtime'])
     else:
         p(f'{bfp["name"]} downtime', downtime[bfp['key']])
     if arg.bootid:
-        p('      ...boot ID', bfp['down']['bootid'])
+        p(f'{bfp["name"]} downtime boot ID' if arg.csv else '      ...boot ID', bfp['down']['bootid'])
     if arg.kernel:
-        p('       ...kernel', bfp['down']['kernel'])
-    p('Average downtime', downtime['average'])
-    p('System downtime', downtime['sys_rate'], '=', downtime['sys_time'])
+        p(f'{bfp["name"]} downtime kernel' if arg.csv else '       ...kernel', bfp['down']['kernel'])
 
     # Current block
     if arg.update:
-        if not arg.csv: print('')
+        if not arg.csv: print()
         p('Current uptime', uptime['current'], 'since', sis['btime'])
         if arg.bootid:
-            p('    ...boot ID', sis['bootid'])
+            p('Current uptime boot ID' if arg.csv else '    ...boot ID', sis['bootid'])
         if arg.kernel:
-            p('     ...kernel', sis['kernel'])
+            p('Current uptime kernel' if arg.csv else '     ...kernel', sis['kernel'])
 
 
 def output_hub(db_rows, sis, arg):
@@ -1073,7 +1064,7 @@ def output_hub(db_rows, sis, arg):
 
     last_st = db_rows[-1]['startup']
     if len(db_rows) != last_st:
-        logging.info('Real startups are not equal to enumerate startups. Deleted rows in DB')
+        logging.info('Real startups are not equal to enumerated startups. Deleted rows in DB')
 
     if arg.endst:
         if arg.endst != db_rows[-1]['endst']:
@@ -1099,7 +1090,7 @@ def output_hub(db_rows, sis, arg):
             db_rows[-1][key] = False
 
     # Get narrow range of rows if it applies
-    if not (None is arg.exclude is arg.until is arg.since is arg.tu is arg.ts):
+    if any(x is not None for x in (arg.exclude, arg.until, arg.since, arg.tu, arg.ts)):
         db_rows, arg = trim_rows(db_rows, sis, last_st, arg)
 
     # Print values with the chosen output
@@ -1108,7 +1099,7 @@ def output_hub(db_rows, sis, arg):
     elif arg.table:
         print_table(reorder(db_rows, arg, last_st), arg)
     elif arg.tat is not None:
-        print_tat(db_rows, sis, last_st, arg)
+        print_list(state_at(db_rows, sis, last_st, arg), arg)
     else:
         print_default(db_rows, sis, arg)
 
@@ -1155,7 +1146,7 @@ def main():
     conn, cur = gain_db(sis, arg)
 
     cur.execute('select rowid, bootid, btime, uptime, endst from tuptime where rowid = (select max(rowid) from tuptime)')
-    lastdb = dict(zip(['rowid', 'bootid', 'btime', 'uptime', 'endst'], cur.fetchone()))
+    lastdb = dict(cur.fetchone() or sys.exit(f'No boot records in DB file: {arg.db_file}'))
     lastdb['buptime'] = lastdb['btime'] + lastdb['uptime']
     logging.info('Last DB values = %s', lastdb)
 

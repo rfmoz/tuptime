@@ -1,5 +1,5 @@
 Name:		tuptime
-Version:	5.2.6
+Version:	5.2.7
 Release:	1%{?dist}
 Summary:	Report historical system real time
 
@@ -80,5 +80,5 @@ cp src/man/tuptime.1 %{buildroot}%{_mandir}/man1/
 
 
 %changelog
-* Wed Apr 01 2026 Ricardo Fraile <rfraile@rfraile.eu> 5.2.6-1
+* Sat Dec 12 2026 Ricardo Fraile <rfraile@rfraile.eu> 5.2.7-1
 - RPM release

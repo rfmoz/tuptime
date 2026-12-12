@@ -15,25 +15,32 @@ Tests:
   8 - Negative sleep time -> Delete row
   9 - Negative downtime -> Delete row
  10 - Sequential rowids (gaps from deleted rows) -> Vacuum DB
+ 11 - Null or empty bootid/kernel -> Set to 'None'
 
-Tests 1-9 fix data inconsistencies, test 10 runs last to compact DB after deletions.
+Tests 1-9 fix data inconsistencies, test 10 compacts the DB after deletions and test 11 normalizes null/empty bootid and kernel values.
 '''
 
 import sys, argparse, locale, signal, logging, sqlite3
 
-__version__ = '1.1.1'
+__version__ = '1.2.0'
 DB_FILE = '/var/lib/tuptime/tuptime.db'
 fixcnt = 0
 errcnt = 0
 
 # List of tests to auto-execute
-TESTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+TESTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 # Terminate when SIGPIPE signal is received
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+try:
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+except Exception:
+    pass
 
 # Set locale to the users default settings (LANG env. var)
-locale.setlocale(locale.LC_ALL, '')
+try:
+    locale.setlocale(locale.LC_ALL, '')
+except locale.Error:
+    locale.setlocale(locale.LC_ALL, 'C')
 
 
 def get_arguments():
@@ -41,7 +48,7 @@ def get_arguments():
 
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        '-f', '--filedb',
+        '-f', '--file',
         dest='db_file',
         default=DB_FILE,
         action='store',
@@ -89,6 +96,8 @@ def err_cnt(arg):
 
 
 def test0(arg, db_rows, conn):
+    if not db_rows:
+        return
     if len(db_rows) != db_rows[-1]['startup']:
         print(' Possible deleted rows in db. Real startups are not equal to enumerate startups')
 
@@ -124,14 +133,15 @@ def test2(arg, row, conn, prev_row):
 
 
 def test3(arg, row, conn, prev_row):
-    if prev_row['offbtime'] + prev_row['downtime'] != row['btime']:
+    if prev_row['offbtime'] and \
+       prev_row['offbtime'] + prev_row['downtime'] != row['btime']:
         print(row['startup'])
         print(' prev_row offbtime + prev_row downtime != btime')
         print(' ' + str(prev_row['offbtime']) + ' + ' + str(prev_row['downtime']) + ' != ' + str(row['btime']))
 
         if arg.fix:
             fixed = row['btime'] - prev_row['offbtime']
-            conn.execute('update tuptime set downtime =? where rowid =?', (fixed, (row['startup'] - 1)))
+            conn.execute('update tuptime set downtime =? where rowid =?', (fixed, prev_row['startup']))
             print(' FIXED: prev_row downtime = ' + str(fixed))
         err_cnt(arg)
 
@@ -222,6 +232,19 @@ def test9(arg, row, conn):
         err_cnt(arg)
 
 
+def test11(arg, row, conn):
+    for col in ('bootid', 'kernel'):
+        if row[col] in (None, ''):
+            print(row['startup'])
+            print(' ' + col + ' is null or empty')
+            print(' ' + repr(row[col]))
+
+            if arg.fix:
+                conn.execute('update tuptime set ' + col + ' =? where rowid =?', ('None', row['startup']))
+                print(" FIXED: " + col + " = 'None'")
+            err_cnt(arg)
+
+
 def main():
 
     arg = get_arguments()
@@ -277,6 +300,9 @@ def main():
 
             if i == 9:
                 test9(arg, row, conn)
+
+            if i == 11:
+                test11(arg, row, conn)
 
             prev_row = row
 
