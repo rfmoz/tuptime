@@ -4,13 +4,14 @@ Maintainer: Ricardo Fraile <r@rfmoz.eu>
 Build-Depends: debhelper-compat (= 14)
 Standards-Version: 4.7.4
 Homepage: https://github.com/rfmoz/tuptime
+Vcs-Git: https://github.com/rfmoz/tuptime.git
+Vcs-Browser: https://github.com/rfmoz/tuptime
 
 Package: tuptime
 Architecture: all
 Multi-Arch: foreign
 Pre-Depends: ${misc:Pre-Depends}
-Depends: ${misc:Depends}, ${shlibs:Depends}
-  , python3:any
+Depends: ${misc:Depends}, ${shlibs:Depends}, python3:any
 Description: report historical system real time
  Tuptime tracks and reports historical and statistical real time of
  the system, preserving the uptime and downtime between shutdowns.
