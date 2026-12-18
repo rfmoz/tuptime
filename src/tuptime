@@ -23,7 +23,7 @@ import sys, os, argparse, locale, signal, logging, sqlite3, time
 
 DB_FILE = '/var/lib/tuptime/tuptime.db'
 DATETIME_FMT = '%x %X'
-__version__ = '5.2.7'
+__version__ = '5.2.8'
 
 # Terminate gracefully when SIGPIPE signal is received.
 try:
@@ -609,23 +609,23 @@ def fmt_rate(value, dec):
 
 
 def trim_rows(db_rows, sis, last_st, arg):
-    """Report rows since or until a given startup number or timestamp
+    """Report rows since or until a given startup number or timestamp"""
 
-    Conventions:
-        - Keep startup number, boot ID and kernel
-        - Empty values are False
-    """
+    # Keep startup number, boot ID and kernel.
+    # Missing values are None (SQLite NULL); 'None' is legacy unknown text for bootid/kernel.
+    # 0 is valid for uptime, downtime and endst; False is only for booleans.
 
     def tuntil(db_rows, arg):
         for row in (*db_rows,):  # Parse rows trying to look for the rightmost (older) value
 
-            if arg.tu > row['offbtime'] and arg.tu <= (row['offbtime'] + row['downtime']):
+            if (row['offbtime'] is not None
+                    and arg.tu > row['offbtime'] and arg.tu <= (row['offbtime'] + row['downtime'])):
                 row['downtime'] = arg.tu - row['offbtime']
 
             elif arg.tu > row['btime'] and arg.tu <= (row['btime'] + row['uptime']):
                 row['uptime'] = arg.tu - row['btime']
                 for key in ('rntime', 'slptime', 'offbtime', 'endst', 'downtime'):
-                    row[key] = False
+                    row[key] = None
 
             elif arg.tu <= row['btime']:
                 db_rows.remove(row)
@@ -643,16 +643,17 @@ def trim_rows(db_rows, sis, last_st, arg):
             elif arg.ts > row['btime'] and arg.ts < (row['btime'] + row['uptime']):
                 row['uptime'] = row['btime'] + row['uptime'] - arg.ts
                 for key in ('btime', 'rntime', 'slptime'):
-                    row[key] = False
+                    row[key] = None
 
             elif arg.ts == row['offbtime']:
                 for key in ('btime', 'uptime', 'rntime', 'slptime'):
-                    row[key] = False
+                    row[key] = None
 
-            elif arg.ts > row['offbtime'] and arg.ts < (row['offbtime'] + row['downtime']):
+            elif (row['offbtime'] is not None
+                    and arg.ts > row['offbtime'] and arg.ts < (row['offbtime'] + row['downtime'])):
                 row['downtime'] = row['offbtime'] + row['downtime'] - arg.ts
                 for key in ('btime', 'uptime', 'rntime', 'slptime', 'offbtime', 'endst'):
-                    row[key] = False
+                    row[key] = None
 
             else:
                 db_rows.remove(row)
@@ -692,8 +693,8 @@ def reorder(db_rows, arg, last_st):
 
         if arg.order:
             match_value = {'u': 'uptime', 'r': 'rntime', 's': 'slptime', 'e': 'endst', 'd': 'downtime', 'k': 'kernel'}[arg.order]
-            # Sort rows by the selected field, placing False values at the end
-            db_rows.sort(key=lambda x: (float('inf') if x[match_value] is False else x[match_value]))
+            # Sort rows by the selected field, placing None values at the end
+            db_rows.sort(key=lambda x: (float('inf') if x[match_value] is None else x[match_value]))
 
         if arg.reverse:
             db_rows.reverse()
@@ -711,19 +712,21 @@ def format_output(db_rows, arg):
     for row in db_rows:
 
         for key in ('bootid', 'kernel'):
-            if row[key] is False:
+            if row[key] is None:
                 row[key] = ''
 
-        if row['uptime'] is False:
+        if row['uptime'] is None:
             row['uptime'] = row['rntime'] = row['slptime'] = ''
         else:
             for key in ('uptime', 'rntime', 'slptime'):
+                if row[key] is None:  # trimmed inside uptime: no running/sleeping known
+                    row[key] = 0
                 if arg.seconds:
                     row[key] = str(row[key])
                 else:
                     row[key] = time_conv(row[key])
 
-        if row['endst'] is False or row['offbtime'] is False or row['downtime'] is False:
+        if row['endst'] is None or row['offbtime'] is None or row['downtime'] is None:
             row['endst'] = ''
         elif row['endst'] == 1:
             row['endst'] = 'OK'
@@ -731,7 +734,7 @@ def format_output(db_rows, arg):
             row['endst'] = 'BAD'
 
         for key in ('btime', 'offbtime', 'downtime'):
-            if row[key] is False:
+            if row[key] is None:
                 row[key] = ''
             elif arg.seconds:
                 row[key] = str(row[key])
@@ -840,7 +843,7 @@ def state_at(db_rows, sis, last_st, arg):
         if row['btime'] <= arg.tat < row['btime'] + row['uptime']:
             row['elapsed'] = arg.tat - row['btime']
             row['left'] = row['uptime'] - row['elapsed']
-            row['offbtime'] = row['endst'] = row['downtime'] = False
+            row['offbtime'] = row['endst'] = row['downtime'] = None
             row['status'] = 'UP'
             break
         if row['offbtime'] and row['offbtime'] <= arg.tat < row['offbtime'] + row['downtime']:
@@ -874,9 +877,9 @@ def print_default(db_rows, sis, arg):
         for row in db_rows:
 
             # Sum counters
-            if row['btime'] is not False:
+            if row['btime'] is not None:
                 updown['startups'] += 1
-            if row['offbtime'] is not False:
+            if row['offbtime'] is not None:
                 if row['endst'] == 0:
                     updown['bad'] += 1
                 elif row['endst'] == 1:
@@ -885,16 +888,16 @@ def print_default(db_rows, sis, arg):
 
             # Get lists with all values for later sum and count
             for key in cnt:
-                if row[key] is not False:
+                if row[key] is not None:
                     cnt[key].append(row[key])
 
             # Get limits for uptime and downtime values
-            if row['uptime'] is not False:
+            if row['uptime'] is not None:
                 if lmt['max-up']['bootid'] is None or lmt['max-up']['uptime'] <= row['uptime']:
                     lmt['max-up'] = row.copy()
                 if lmt['min-up']['bootid'] is None or lmt['min-up']['uptime'] >= row['uptime']:
                     lmt['min-up'] = row.copy()
-            if row['downtime'] is not False:
+            if row['downtime'] is not None:
                 if lmt['max-down']['bootid'] is None or lmt['max-down']['downtime'] <= row['downtime']:
                     lmt['max-down'] = row.copy()
                 if lmt['min-down']['bootid'] is None or lmt['min-down']['downtime'] >= row['downtime']:
@@ -910,9 +913,9 @@ def print_default(db_rows, sis, arg):
         # Max timestamp - until datetime
         # Get rightmost (older) value from last row if arg.tu is not used
         if tstamp['max'] is None:
-            if last_row['offbtime'] is not False:
+            if last_row['offbtime'] is not None:
                 tstamp['max'] = last_row['offbtime'] + last_row['downtime']
-            elif last_row['btime'] is not False:
+            elif last_row['btime'] is not None:
                 tstamp['max'] = last_row['btime'] + last_row['uptime']
 
         # Min timestamp - since datetime
@@ -954,7 +957,7 @@ def print_default(db_rows, sis, arg):
     cnt = {'bootid': [], 'uptime': [], 'rntime': [], 'slptime': [], 'downtime': [], 'kernel': []}
     range_trim = False
     def1 = {'uptime': 0, 'rntime': 0, 'slptime': 0, 'downtime': 0}
-    def2 = {**def1, 'bootid': None, 'btime': False, 'offbtime': False, 'kernel': None, 'startup': None}
+    def2 = {**def1, 'bootid': None, 'btime': None, 'offbtime': None, 'kernel': None, 'startup': None}
 
     cal = {'tot': def1.copy(), 'ave': def1.copy()}
     lmt = {'max-up': def2.copy(), 'max-down': def2.copy(), 'min-up': def2.copy(), 'min-down': def2.copy()}
@@ -980,14 +983,14 @@ def print_default(db_rows, sis, arg):
                 sis[key] = time_conv(sis[key])
             for dval in (cal, lmt):
                 for val in dval.values():
-                    if val[key] is not False:
+                    if val[key] is not None:
                         val[key] = time_conv(val[key])
 
         for key in ('btime', 'offbtime'):
             if sis.get(key) is not None:
                 sis[key] = time.strftime(arg.dtm_format, time.localtime(sis[key]))
             for val in lmt.values():
-                if val[key] is not False:
+                if val[key] is not None:
                     val[key] = time.strftime(arg.dtm_format, time.localtime(val[key]))
 
     uptime = {'average': str(cal['ave']['uptime']), 'long': str(lmt['max-up']['uptime']), 'short': str(lmt['min-up']['uptime']),
@@ -1027,7 +1030,7 @@ def print_default(db_rows, sis, arg):
     # Uptime block
     p('System uptime', uptime['sys_rate'], '=', uptime['sys_time'])
     p('Average uptime', uptime['average'])
-    if bfp['up']['btime'] is not False:
+    if bfp['up']['btime'] is not None:
         p(f'{bfp["name"]} uptime', uptime[bfp['key']], 'from', bfp['up']['btime'])
     else:
         p(f'{bfp["name"]} uptime', uptime[bfp['key']])
@@ -1040,7 +1043,7 @@ def print_default(db_rows, sis, arg):
     # Downtime block
     p('System downtime', downtime['sys_rate'], '=', downtime['sys_time'])
     p('Average downtime', downtime['average'])
-    if bfp['down']['offbtime'] is not False:
+    if bfp['down']['offbtime'] is not None:
         p(f'{bfp["name"]} downtime', downtime[bfp['key']], 'from', bfp['down']['offbtime'])
     else:
         p(f'{bfp["name"]} downtime', downtime[bfp['key']])
@@ -1083,11 +1086,6 @@ def output_hub(db_rows, sis, arg):
             db_rows[-1][key] = sis[key]
         db_rows[-1]['endst'] = arg.endst
         logging.info('Refresh last row values = %s', db_rows[-1])
-
-    # Convert last line None sqlite registers to False
-    for key, value in db_rows[-1].items():
-        if value is None:
-            db_rows[-1][key] = False
 
     # Get narrow range of rows if it applies
     if any(x is not None for x in (arg.exclude, arg.until, arg.since, arg.tu, arg.ts)):
