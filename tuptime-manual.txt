@@ -1,9 +1,9 @@
                          ----------------------
                             Tuptime    Manual
                          ----------------------
-                              version 5.2.7
+                              version 5.2.8
                                 Ricardo F.
-                               12/Dec/2026
+                               19/Dec/2026
 
 
 
@@ -188,7 +188,7 @@ These are the command line options, no configuration file is used:
                         datetime format for output
   -e DECIMALS, --dec DECIMALS
                         number of decimals in percentages (0 to 9)
-  -E, --exclude STARTUP
+  -E STARTUP, --exclude STARTUP
                         startup numbers to exclude
   -f FILE, --file FILE
                         database file (/var/lib/tuptime/tuptime.db)
@@ -359,7 +359,7 @@ These are the command line options, no configuration file is used:
 
 
 -l, --list
-  Enumerate system life as a list.
+  Enumerate system life as a list. Mutually exclusive with -t and --tat.
 
   Examples:
          tuptime -l
@@ -445,7 +445,7 @@ These are the command line options, no configuration file is used:
 
   
 -t, --table
-  Enumerate system life as a table.
+  Enumerate system life as a table. Mutually exclusive with -l and --tat.
 
   Examples:
          tuptime -t
@@ -468,7 +468,6 @@ These are the command line options, no configuration file is used:
 
 --tsince TIMESTAMP
   Limit report from the given epoch timestamp. Negative values are allowed.
-  Options (-S) and (-U) have precedence over this one.
 
   Examples:
          tuptime --tsince 1454998872
@@ -478,7 +477,6 @@ These are the command line options, no configuration file is used:
 
 --tuntil TIMESTAMP
   Limit report until the given epoch timestamp. Negative values are allowed.
-  Options (-S) and (-U) have precedence over this one.
 
   Examples:
          tuptime --tuntil 1454999619
