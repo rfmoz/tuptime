@@ -6,23 +6,23 @@ It extracts the info from tuptime command execution"""
 
 # Basic usage:
 #
-# A power consumption of 23 kWh and a kWh cost of 0,66089€:
+# A power consumption of 23 W and a kWh price of 0,66089€:
 #
 #    $ tuptime-powerplot.py -k 0.66089 23
 #
-# A power consumption of 55 kWh and a MWh cost of 150€:
+# A power consumption of 55 W and a MWh price of 150€:
 #
 #    $ tuptime-powerplot.py -m 150 55
 #
-# A power consumption of 35 kWh, a kWh cost of 0.59$ for last 15 days:
+# A power consumption of 35 W, a kWh price of 0.59$ for last 15 days:
 #
 #    $ tuptime-powerplot.py -p 15 -k 0.59  35
 #
-# A power consumption of 40 kWh, a kWh cost of 0.44€ since 1-Jan-2020 to 1-Feb-2020:
+# A power consumption of 40 W, a kWh price of 0.44€ since 1-Jan-2020 to 1-Feb-2020:
 #
 #    $ tuptime-powerplot.py -k 0.44 -b "01-01-2020" -e "01-02-2020" 40
 #
-# A power consumption of 40 kWh, a kWh cost of 0.44€ for last 15 days:
+# A power consumption of 40 W, a kWh price of 0.44€ for last 15 days:
 #
 #    $ tuptime-powerplot.py -k 0.44 -p 15 40
 #
@@ -50,8 +50,8 @@ def get_arguments():
     parser.add_argument(
         'consum',
         default=None,
-        help='power consumption of the device in Watts / hour',
-        metavar='kWh_consumption',
+        help='average power consumption of the device in watts (W)',
+        metavar='WATTS',
         type=float
     )
     parser.add_argument(
@@ -81,7 +81,7 @@ def get_arguments():
         dest='kwh',
         default=None,
         action='store',
-        help='set price for Kilowatt hour',
+        help='set price per kilowatt hour (kWh)',
         type=float,
         metavar='kWh'
     )
@@ -90,7 +90,7 @@ def get_arguments():
         dest='mwh',
         default=None,
         action='store',
-        help='set price for Megawatt hour',
+        help='set price per megawatt hour (MWh)',
         type=float,
         metavar='MWh'
     )
@@ -179,7 +179,7 @@ def main():
     date_limits = date_check(arg)
     date_list, xlegend = date_range(date_limits)
 
-    # Set price for Watts per second
+    # Convert price to cost per watt second
     if arg.mwh:
         arg.kwh = arg.mwh / 1000
     wth = arg.kwh / 1000
@@ -218,7 +218,7 @@ def main():
             print(str(nran) + ' range --->\t' + str(sum(uptimes)) + 's - ' + str(days[-1]))
 
     print('Ranges got:\t' + str(len(days)))
-    print('Power cons.:\t' + str(consum) + ' kWh')
+    print('Power cons.:\t' + str(consum) + ' W')
     print('kWh price:\t' + str(arg.kwh))
     print('Total cost:\t' + str(round(sum(days), 2)))
 
