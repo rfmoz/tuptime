@@ -480,7 +480,7 @@ def gain_db(sis, arg):
         conn.row_factory = sqlite3.Row
         conn.set_trace_callback(logging.debug)
         cur = conn.cursor()
-        cur.execute('BEGIN deferred')
+        cur.execute('BEGIN IMMEDIATE')
     except Exception as exp_conn:
         logging.error('DB connection failed: %s', exp_conn)
         sys.exit(1)
@@ -496,7 +496,7 @@ def gain_db(sis, arg):
                      sis['slptime'], None, arg.endst, None, sis['kernel']))
         cur.execute(f'PRAGMA user_version = {__version__.partition(".")[0]}')
         conn.commit()
-        cur.execute('BEGIN deferred')
+        cur.execute('BEGIN IMMEDIATE')
 
     # Check if DB has the old format
     user_version = cur.execute('PRAGMA user_version').fetchone()[0]
